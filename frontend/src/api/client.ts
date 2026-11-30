@@ -18,55 +18,78 @@ export interface Room {
   equipment: string[];
 }
 
-async function post(path: string, body: unknown): Promise<string> {
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError(0, "Serveur injoignable. Réessayez dans un instant.");
-  }
-  const text = await res.text();
-  if (!res.ok) throw new ApiError(res.status, text || `Erreur ${res.status}`);
-  return text;
+export interface Reservation {
+  id: number;
+  roomId: number;
+  roomName: string;
+  roomCapacity?: number;
+  date: string;
+  timeSlot: string;
 }
 
-export async function login(email: string, password: string): Promise<LoginResponse> {
-  return JSON.parse(await post("/api/auth/login", { email, password }));
-}
-
-export async function register(email: string, password: string): Promise<void> {
-  await post("/api/auth/register", { email, password });
-}
-
-export async function listRooms(token: string): Promise<Room[]> {
+async function request(path: string, init?: RequestInit): Promise<string> {
   let response: Response;
   try {
-    response = await fetch("/api/rooms", {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    response = await fetch(path, init);
   } catch {
     throw new ApiError(0, "Serveur injoignable. Réessayez dans un instant.");
   }
-
   const text = await response.text();
   if (!response.ok) {
     throw new ApiError(response.status, text || `Erreur ${response.status}`);
   }
+  return text;
+}
 
+async function getJsonArray<T>(
+  path: string,
+  token: string,
+  guard: (value: unknown) => value is T,
+): Promise<T[]> {
+  const text = await request(path, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    throw new ApiError(response.status, "Réponse invalide du serveur.");
+    throw new ApiError(200, "Réponse invalide du serveur.");
   }
-  if (!Array.isArray(data) || !data.every(isRoom)) {
-    throw new ApiError(response.status, "Réponse invalide du serveur.");
+  if (!Array.isArray(data) || !data.every(guard)) {
+    throw new ApiError(200, "Réponse invalide du serveur.");
   }
   return data;
+}
+
+export async function login(email: string, password: string): Promise<LoginResponse> {
+  return JSON.parse(await request("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  }));
+}
+
+export async function register(email: string, password: string): Promise<void> {
+  await request("/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export async function listRooms(token: string): Promise<Room[]> {
+  return getJsonArray("/api/rooms", token, isRoom);
+}
+
+export async function listMyReservations(token: string): Promise<Reservation[]> {
+  return getJsonArray("/api/reservations", token, isReservation);
+}
+
+export async function cancelReservation(token: string, id: number): Promise<void> {
+  await request(`/api/reservations/${id}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 function isRoom(value: unknown): value is Room {
@@ -77,4 +100,15 @@ function isRoom(value: unknown): value is Room {
     && typeof room.capacity === "number"
     && Array.isArray(room.equipment)
     && room.equipment.every((item) => typeof item === "string");
+}
+
+function isReservation(value: unknown): value is Reservation {
+  if (typeof value !== "object" || value === null) return false;
+  const r = value as Record<string, unknown>;
+  return typeof r.id === "number"
+    && typeof r.roomId === "number"
+    && typeof r.roomName === "string"
+    && (r.roomCapacity === undefined || typeof r.roomCapacity === "number")
+    && typeof r.date === "string"
+    && typeof r.timeSlot === "string";
 }
