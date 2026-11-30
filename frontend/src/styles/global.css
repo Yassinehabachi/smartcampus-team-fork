@@ -80,3 +80,24 @@ h2{margin:0 0 6px}
 .small{font-size:.85rem;margin:0 0 14px}
 .link{background:none;border:0;color:var(--primary);cursor:pointer;font-weight:600;margin-left:8px}
 @media(max-width:860px){.nav{display:none}.kv{grid-template-columns:1fr;gap:2px}.kv dd{margin-bottom:10px}}
+.room-link{display:inline-block;text-decoration:none}
+.room-filters{display:grid;grid-template-columns:minmax(220px,2fr) minmax(180px,1fr);gap:16px;align-items:end;background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin:24px 0}
+.room-filters>label{display:grid;gap:7px;font-size:.88rem;font-weight:600}
+.room-filters input[type=search],.room-filters input[type=number]{width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-weight:400}
+.room-filters input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.equipment-filter{grid-column:1/-1;border:0;border-top:1px solid var(--line);padding:14px 0 0;margin:0}
+.equipment-filter legend{padding:0 8px 0 0;font-size:.88rem;font-weight:600}
+.equipment-options{display:flex;flex-wrap:wrap;gap:10px 18px}
+.equipment-options label{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:.9rem}
+.equipment-options input{accent-color:var(--primary)}
+.clear-filters{justify-self:start}
+.room-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.room-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px}
+.room-card-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.room-card h2{font-size:1.1rem}
+.room-card h3{margin:20px 0 10px;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.room-capacity{white-space:nowrap;background:#eff6ff;color:var(--primary-d);padding:5px 9px;border-radius:999px;font-size:.82rem;font-weight:600}
+.equipment-list{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0}
+.equipment-list li{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:.85rem}
+.room-no-equipment{margin:0;font-size:.9rem}
+@media(max-width:860px){.nav{display:flex;overflow-x:auto}.topbar-left{gap:10px}.nav a{padding:8px;font-size:.85rem}.room-filters{grid-template-columns:1fr}.equipment-filter{grid-column:1}}

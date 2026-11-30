@@ -1,6 +1,11 @@
 # SmartCampus - Interface web (React)
 
-React 18 + TypeScript + Vite. Pages : connexion, création de compte, tableau de bord protégé.
+React + TypeScript + Vite. Pages : connexion, création de compte, tableau de bord,
+profil et catalogue protégé des salles.
+
+La page **Salles** charge le catalogue depuis l'API et permet de rechercher par
+nom ou équipement, de filtrer par capacité minimale et de sélectionner les
+équipements requis.
 
 ## Lancer en développement
 1. Démarrer le backend (port 8082) : `docker compose up --build -d`

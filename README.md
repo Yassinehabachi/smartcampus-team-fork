@@ -37,16 +37,26 @@ Content-Type: application/json
 {"email":"user@example.com","password":"password123"}
 ```
 
-La connexion répond `200` en cas de succès et `401` si les identifiants sont
-incorrects ou si le compte est verrouillé. L'API ne génère pas encore de jeton
-ni de session. Pour déverrouiller un compte, réinitialisez son compteur dans
-PostgreSQL :
+La connexion répond `200` avec un jeton JWT de type `Bearer` en cas de succès
+et `401` si les identifiants sont incorrects ou si le compte est verrouillé.
+Les routes protégées nécessitent l'en-tête `Authorization: Bearer <jeton>`.
+Pour déverrouiller un compte, réinitialisez son compteur dans PostgreSQL :
 
 ```sql
 UPDATE users
 SET locked = FALSE, failed_login_attempts = 0
 WHERE email = 'user@example.com';
 ```
+
+## Consultation des salles
+
+Après connexion dans l'interface, ouvrez **Salles** pour consulter le catalogue,
+chercher par nom ou équipement et filtrer par capacité minimale et équipements.
+Le catalogue est chargé depuis PostgreSQL; les salles initiales et leurs
+équipements sont insérés par `src/main/resources/schema.sql`.
+
+L'API protégée `GET /api/rooms` renvoie les salles avec leur capacité et la liste
+de leurs équipements.
 
 ## Déploiement Kubernetes (Minikube)
 
