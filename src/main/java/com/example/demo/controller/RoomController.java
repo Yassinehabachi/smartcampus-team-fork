@@ -1,29 +1,24 @@
 package com.example.demo.controller;
 
 import com.example.demo.entity.Room;
-import org.springframework.web.bind.annotation.*;
-import java.util.ArrayList;
+import com.example.demo.repository.RoomRepository;
 import java.util.List;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/rooms")
 public class RoomController {
 
-    private final List<Room> rooms = new ArrayList<>(List.of(
-        new Room(1L, "Amphi A", 150),
-        new Room(2L, "Salle Informatique B1", 30),
-        new Room(3L, "Labo Réseau C2", 25)
-    ));
+    private final RoomRepository roomRepository;
+
+    public RoomController(RoomRepository roomRepository) {
+        this.roomRepository = roomRepository;
+    }
 
     @GetMapping
     public List<Room> getAllRooms() {
-        return rooms;
-    }
-
-    @PostMapping
-    public Room addRoom(@RequestBody Room newRoom) {
-        newRoom.setId((long) (rooms.size() + 1));
-        rooms.add(newRoom);
-        return newRoom;
+        return roomRepository.findAll();
     }
 }

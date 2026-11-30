@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext";
 import { AppShell } from "../components/AppShell";
 import { displayName, formatRemaining } from "../auth/session";
+import { Link } from "react-router-dom";
 
 export function DashboardPage() {
   const { email, expiresAt } = useAuth();
@@ -33,8 +34,9 @@ export function DashboardPage() {
           </article>
         </section>
         <section className="empty">
-          <h2>Vos services arrivent bientôt</h2>
-          <p className="muted">Les prochaines fonctionnalités de SmartCampus apparaîtront ici.</p>
+          <h2>Besoin d’un espace de travail&nbsp;?</h2>
+          <p className="muted">Consultez les salles et leurs équipements pour trouver celle qui vous convient.</p>
+          <Link className="btn primary room-link" to="/salles">Consulter les salles</Link>
         </section>
       </main>
     </AppShell>

@@ -1,9 +1,13 @@
 package com.example.demo.entity;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class Room {
     private Long id;
     private String name;
     private int capacity;
+    private List<String> equipment = new ArrayList<>();
 
     public Room() {}
 
@@ -19,4 +23,6 @@ public class Room {
     public void setName(String name) { this.name = name; }
     public int getCapacity() { return capacity; }
     public void setCapacity(int capacity) { this.capacity = capacity; }
+    public List<String> getEquipment() { return equipment; }
+    public void setEquipment(List<String> equipment) { this.equipment = equipment; }
 }
