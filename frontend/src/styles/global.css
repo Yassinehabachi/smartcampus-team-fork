@@ -101,3 +101,16 @@ h2{margin:0 0 6px}
 .equipment-list li{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:.85rem}
 .room-no-equipment{margin:0;font-size:.9rem}
 @media(max-width:860px){.nav{display:flex;overflow-x:auto}.topbar-left{gap:10px}.nav a{padding:8px;font-size:.85rem}.room-filters{grid-template-columns:1fr}.equipment-filter{grid-column:1}}
+
+/* ── Réservations ─────────────────────────────────────────────── */
+.reservation-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.reservation-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.reservation-card-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.reservation-card h2{font-size:1.1rem;margin:0}
+.reservation-slot{white-space:nowrap;background:#eff6ff;color:var(--primary-d);padding:5px 9px;border-radius:999px;font-size:.82rem;font-weight:600}
+.reservation-details{display:grid;gap:6px;margin:0;font-size:.9rem}
+.reservation-details>div{display:flex;gap:8px}
+.reservation-details dt{color:var(--muted);min-width:70px}
+.reservation-details dd{margin:0}
+.reservation-date{text-transform:capitalize}
+.empty .room-link{margin-top:16px}
