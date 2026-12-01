@@ -42,5 +42,15 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     restart: on-failure
 
+  frontend:
+    build: ./frontend
+    image: smartcampus-frontend:1.0
+    container_name: smartcampus-frontend
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+    restart: on-failure
+
 volumes:
   postgres_data:
