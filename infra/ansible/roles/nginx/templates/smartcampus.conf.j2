@@ -1,0 +1,15 @@
+server {
+    listen 80 default_server;
+    server_name _;
+
+    root /var/www/{{ nginx_app_name }};
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    {% if nginx_entete_serveur %}
+    add_header X-Serveur "{{ inventory_hostname }}" always;
+    {% endif %}
+}
