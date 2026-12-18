@@ -1,0 +1,5 @@
+---
+nginx_app_name: smartcampus
+nginx_message_accueil: Bienvenue sur la plateforme SmartCampus
+nginx_entete_serveur: true
+nginx_db_password: "{{ vault_db_password }}"

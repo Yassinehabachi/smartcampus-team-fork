@@ -1,0 +1,4 @@
+[web]
+%{ for nom, p in noeuds ~}
+${nom} ansible_host=host.docker.internal ansible_port=${p.ssh}
+%{ endfor ~}

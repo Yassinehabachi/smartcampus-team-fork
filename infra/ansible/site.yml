@@ -1,0 +1,7 @@
+---
+- name: Configurer les serveurs web SmartCampus
+  hosts: web
+  become: true
+
+  roles:
+    - nginx
