@@ -1,5 +1,4 @@
-
 [web]
 %{ for nom, p in noeuds ~}
-${nom} ansible_host=127.0.0.1 ansible_port=${p.ssh}
+${nom} ansible_host=host.docker.internal ansible_port=${p.ssh}
 %{ endfor ~}

@@ -1,12 +1,23 @@
+
+# Maven
 target/
 *.class
+
+# IDE
 .project
 .classpath
 .settings/
+.vscode/
+
+# Logs
 *.log
+
+# Environment variables
 .env
 .env.*
 !.env.example
+
+# Terraform
 **/.terraform/
 *.tfstate
 *.tfstate.*
@@ -15,3 +26,11 @@ tfplan*
 *.tfvars
 *.tfvars.json
 crash.log
+
+# Ansible et Terraform - TP7
+infra/ansible/terraform/.terraform/
+infra/ansible/terraform/terraform.tfstate
+infra/ansible/terraform/terraform.tfstate.backup
+infra/ansible/.vault_pass
+infra/ansible/inventaire/hosts.ini
+infra/ansible/terraform/terraform-state-backup.json
