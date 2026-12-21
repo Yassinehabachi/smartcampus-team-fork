@@ -118,9 +118,11 @@ public class AssistantTools {
             boolean matches = requestedStart == null || slotStart(reservation.getTimeSlot()).equals(requestedStart);
             if (matches) {
                 occupiedRoomIds.add(reservation.getRoomId());
-                occupied.add(Map.of(
-                        "salle", reservation.getRoomName(),
-                        "creneau", reservation.getTimeSlot()));
+                // Creneau utile seulement quand la question porte sur la journee entiere :
+                // sinon il est deja connu et n'apporte rien au modele.
+                occupied.add(requestedStart == null
+                        ? Map.of("salle", reservation.getRoomName(), "creneau", reservation.getTimeSlot())
+                        : Map.of("salle", reservation.getRoomName()));
             }
         }
 
@@ -136,7 +138,6 @@ public class AssistantTools {
         result.put("creneau_demande", timeSlot == null ? "journée entière" : timeSlot);
         result.put("salles_libres", free);
         result.put("salles_occupees", occupied);
-        result.put("reservations_du_jour", reservationsPayload(date));
         return result;
     }
 

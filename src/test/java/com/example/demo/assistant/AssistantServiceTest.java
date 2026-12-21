@@ -81,7 +81,11 @@ class AssistantServiceTest {
                 .findFirst()
                 .orElseThrow();
         assertThat(toolMessage.toolCallId()).isEqualTo("call-1");
-        assertThat(toolMessage.content()).contains("Salle Test").contains("10:00-12:00");
+        assertThat(toolMessage.content())
+                .contains("Salle Test")
+                .contains("\"salles_libres\":[]")
+                .doesNotContain("10:00-12:00");
+        assertThat(toolMessage.content()).doesNotContain("@");
     }
 
     @Test
