@@ -16,6 +16,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Logo />
           <nav className="nav" aria-label="Navigation principale">
             <NavLink to="/" end>Accueil</NavLink>
+            <NavLink to="/assistant">Assistant</NavLink>
             <NavLink to="/salles">Salles</NavLink>
             <NavLink to="/reservations">Mes réservations</NavLink>
             <NavLink to="/profil">Profil</NavLink>

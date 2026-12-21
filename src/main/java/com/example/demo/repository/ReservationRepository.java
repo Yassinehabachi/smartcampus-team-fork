@@ -48,6 +48,23 @@ public class ReservationRepository {
         );
     }
 
+    public List<ReservationResponse> findByDate(String date) {
+        return jdbcTemplate.query(
+                BASE_SELECT + "WHERE CAST(r.date AS VARCHAR) = ? ORDER BY r.time_slot, rm.name",
+                RESPONSE_MAPPER,
+                date
+        );
+    }
+
+    public List<ReservationResponse> findUpcomingByRoom(Long roomId) {
+        return jdbcTemplate.query(
+                BASE_SELECT + "WHERE r.room_id = ? AND r.date >= CURRENT_DATE "
+                        + "ORDER BY r.date, r.time_slot LIMIT 5",
+                RESPONSE_MAPPER,
+                roomId
+        );
+    }
+
     public Optional<ReservationWithOwner> findById(Long reservationId) {
         List<ReservationWithOwner> results = jdbcTemplate.query(
                 BASE_SELECT + "WHERE r.id = ?",
