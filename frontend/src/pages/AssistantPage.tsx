@@ -34,7 +34,7 @@ export function AssistantPage() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const nextId = useRef(1);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const logRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -46,7 +46,8 @@ export function AssistantPage() {
   }, [token]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: "end" });
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
   }, [messages, pending]);
 
   async function send(question: string) {
@@ -139,7 +140,7 @@ export function AssistantPage() {
             )}
           </div>
 
-          <div className="chat-log" role="log" aria-live="polite">
+          <div className="chat-log" role="log" aria-live="polite" ref={logRef}>
             {messages.length === 0 && !pending && (
               <div className="chat-empty">
                 <p>Commencez par une question, par exemple :</p>
@@ -182,7 +183,6 @@ export function AssistantPage() {
             )}
 
             {error && <p className="alert err" role="alert">{error}</p>}
-            <div ref={endRef} />
           </div>
 
           <form className="chat-form" onSubmit={handleSubmit}>
