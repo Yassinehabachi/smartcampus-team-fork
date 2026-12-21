@@ -40,6 +40,8 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/smartcampus_db
       SPRING_DATASOURCE_USERNAME: smartcampus
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      ASSISTANT_LLM_API_KEY: ${ASSISTANT_LLM_API_KEY:-}
+      ASSISTANT_LLM_MODEL: ${ASSISTANT_LLM_MODEL:-openai/gpt-oss-120b}
     restart: on-failure
 
   frontend:

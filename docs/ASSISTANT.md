@@ -54,9 +54,12 @@ Aucun outil n'écrit en base : l'assistant conseille, la réservation se fait da
 
 1. https://console.groq.com → connexion avec l'adresse e-mail, puis clic sur le lien reçu.
 2. Menu **API Keys** → **Create API Key** → copier la clé (`gsk_...`).
-3. La placer dans `.env` (fichier ignoré par git) :
+3. La déclarer comme variable d'environnement, jamais dans le code :
 
-```
+```bash
+# exécution locale (mvn / IDE)
+export ASSISTANT_LLM_API_KEY=gsk_...
+# docker compose : dans le fichier .env à la racine (ignoré par git)
 ASSISTANT_LLM_API_KEY=gsk_...
 ```
 
