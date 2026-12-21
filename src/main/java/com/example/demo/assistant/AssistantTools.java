@@ -167,11 +167,14 @@ public class AssistantTools {
         return payload;
     }
 
+    /**
+     * Réservations de l'utilisateur connecté. Aucun identifiant de ligne, aucune adresse :
+     * seuls la salle, la date et le créneau sont transmis au modèle.
+     */
     private List<Map<String, Object>> myReservationsPayload(String userEmail) {
         List<Map<String, Object>> payload = new ArrayList<>();
         for (ReservationResponse reservation : reservationRepository.findByUserEmail(userEmail)) {
             payload.add(Map.of(
-                    "id", reservation.getId(),
                     "salle", reservation.getRoomName(),
                     "date", reservation.getDate(),
                     "creneau", reservation.getTimeSlot()));

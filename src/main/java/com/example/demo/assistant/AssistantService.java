@@ -76,7 +76,7 @@ public class AssistantService {
 
         long startedAt = System.currentTimeMillis();
         List<LlmMessage> conversation = new ArrayList<>();
-        conversation.add(LlmMessage.system(systemPrompt(userEmail)));
+        conversation.add(LlmMessage.system(systemPrompt()));
 
         List<ChatTurn> history = request.safeHistory();
         int from = Math.max(0, history.size() - MAX_HISTORY_TURNS);
@@ -107,7 +107,7 @@ public class AssistantService {
                 String result = assistantTools.execute(call.name(), call.arguments(), userEmail);
                 conversation.add(LlmMessage.tool(call.id(), result));
                 trace.add(new ToolTrace(call.name(), label(call)));
-                log.debug("Outil {} appele par {} : {}", call.name(), userEmail, call.arguments());
+                log.debug("Outil {} appelé par {} : {}", call.name(), userEmail, call.arguments());
             }
         }
 
@@ -119,23 +119,29 @@ public class AssistantService {
                 System.currentTimeMillis() - startedAt);
     }
 
-    private String systemPrompt(String userEmail) {
+    /**
+     * Prompt système : aucune donnée personnelle n'y figure. L'identité de l'utilisateur
+     * reste côté serveur et sert uniquement à limiter la portée de l'outil my_reservations.
+     */
+    private String systemPrompt() {
         LocalDate today = LocalDate.now(ZoneId.of(zoneId));
         return """
-                Tu es l'assistant intelligent de SmartCampus, l'application de reservation de salles de l'ENSA Khouribga.
-                Date du jour : %s (%s). Utilisateur connecté : %s.
+                Tu es l'assistant intelligent de SmartCampus, l'application de réservation de salles de l'ENSA Khouribga.
+                Date du jour : %s (%s).
 
-                Regles :
+                Règles :
                 - Réponds en français, de façon claire et concise (120 mots maximum sauf demande explicite).
                 - Ne jamais inventer une salle, une capacité, un équipement, une date ou un créneau.
                   Utilise les outils fournis pour obtenir les données réelles ; si un outil renvoie une erreur, dis-le.
-                - L'assistant ne cree ni ne supprime aucune reservation : pour reserver, indique le chemin
+                - L'outil my_reservations est déjà limité aux réservations de la personne connectée :
+                  ne demande jamais son adresse e-mail, son nom ou son identifiant, et ne les invente pas.
+                - L'assistant ne crée ni ne supprime aucune réservation : pour réserver, indique le chemin
                   dans l'application (page Salles puis Mes réservations).
                 - Si la question sort du cadre de SmartCampus, ramène poliment la conversation sur la réservation de salles.
                 - Présente les salles en liste à puces (une salle par ligne, avec capacité et équipements) :
                   n'utilise jamais de tableau Markdown.
                 - Utilise le vouvoiement et reste professionnel.
-                """.formatted(today.format(DAY_FORMAT), today, userEmail);
+                """.formatted(today.format(DAY_FORMAT), today);
     }
 
     private String label(LlmToolCall call) {

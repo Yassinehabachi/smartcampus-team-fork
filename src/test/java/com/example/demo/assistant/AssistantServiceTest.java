@@ -100,6 +100,38 @@ class AssistantServiceTest {
     }
 
     @Test
+    void neverSendsPersonalDataToTheModel() {
+        jdbcTemplate.update(
+                "INSERT INTO reservations (user_email, room_id, date, time_slot) VALUES (?, ?, CAST(? AS DATE), ?)",
+                USER_EMAIL, roomId, "2026-12-22", "14:00-16:00");
+        when(llmClient.complete(anyList(), any()))
+                .thenReturn(new LlmResponse(null, List.of(new LlmToolCall("call-me", "my_reservations", "{}"))))
+                .thenReturn(new LlmResponse("Vous avez une reservation le 22 a 14:00.", List.of()));
+
+        assistantService.chat(USER_EMAIL, new ChatRequest("Quelles sont mes reservations ?", List.of()));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LlmMessage>> messages = ArgumentCaptor.forClass(List.class);
+        org.mockito.Mockito.verify(llmClient, org.mockito.Mockito.times(2)).complete(messages.capture(), any());
+
+        for (List<LlmMessage> round : messages.getAllValues()) {
+            for (LlmMessage message : round) {
+                String content = message.content() == null ? "" : message.content();
+                assertThat(content).doesNotContain(USER_EMAIL);
+                assertThat(content).doesNotContain("@smartcampus.ma");
+                assertThat(content).doesNotContain("user_email");
+                assertThat(content).doesNotContain("reservedBy");
+            }
+        }
+
+        LlmMessage toolResult = messages.getAllValues().get(1).stream()
+                .filter(message -> "tool".equals(message.role()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(toolResult.content()).contains("Salle Test").contains("14:00-16:00");
+    }
+
+    @Test
     void rejectsEmptyMessage() {
         assertThatThrownBy(() -> assistantService.chat(USER_EMAIL, new ChatRequest("   ", List.of())))
                 .isInstanceOf(IllegalArgumentException.class);
