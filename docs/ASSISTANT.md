@@ -131,6 +131,29 @@ d'outil correct sur « salles libres demain à 10h30 », « réserve-moi la sall
 10h30 à 12h30 » (check_availability puis prepare_reservation) et « annule ma réservation de demain
 à 10h30 » (my_reservations puis prepare_cancellation). Un palier payant supprime cette limite.
 
+## Concurrence : deux confirmations simultanées
+
+La règle « pas de chevauchement » ne suffit pas si elle n'est vérifiée qu'avant l'écriture : deux
+requêtes simultanées peuvent la passer toutes les deux. La création est donc sérialisée **par
+salle** :
+
+1. `prepare()` valide la salle, la date et le créneau (échec rapide, sans verrou) ;
+2. la transaction verrouille la ligne de la salle (`SELECT id FROM rooms WHERE id = ? FOR UPDATE`) ;
+3. le chevauchement est **revérifié sous verrou**, puis la réservation est insérée, dans la même
+   transaction.
+
+La seconde transaction attend le verrou, puis voit la réservation de la première (READ COMMITTED) et
+reçoit un 409. Une proposition est en plus **à usage unique** : elle est retirée atomiquement de la
+mémoire avant l'écriture, donc deux clics simultanés donnent un succès et des 404.
+
+Vérifié par `ConcurrentBookingPostgresTest`, sur un **vrai PostgreSQL** démarré par le test
+(`embedded-postgres`, rien à installer) : 8 fils simultanés sur des créneaux tous chevauchants,
+5 tours, plus deux confirmations simultanées de propositions qui se chevauchent, plus la même
+proposition confirmée par 8 fils. Sans le verrou, 2 à 5 réservations passaient par tour ; avec le
+verrou, exactement une. Ce test a aussi révélé un défaut propre à PostgreSQL : `RETURN_GENERATED_KEYS`
+y renvoie toute la ligne et non la seule colonne `id` (H2 ne le montre pas) ; l'insert demande
+maintenant explicitement la colonne `id`.
+
 ## Tests
 
 ```bash

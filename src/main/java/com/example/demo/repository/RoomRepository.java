@@ -19,6 +19,15 @@ public class RoomRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /**
+     * Verrouille la ligne de la salle pour la durée de la transaction courante
+     * ({@code SELECT ... FOR UPDATE}). Deux réservations concurrentes de la même salle sont ainsi
+     * sérialisées : la seconde voit la première une fois son verrou obtenu.
+     */
+    public void lockById(Long roomId) {
+        jdbcTemplate.queryForObject("SELECT id FROM rooms WHERE id = ? FOR UPDATE", Long.class, roomId);
+    }
+
     public List<Room> findAll() {
         List<Room> rooms = jdbcTemplate.query(
                 "SELECT id, name, capacity FROM rooms ORDER BY name",

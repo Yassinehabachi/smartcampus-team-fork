@@ -2,7 +2,6 @@ package com.example.demo.repository;
 
 import com.example.demo.dto.ReservationResponse;
 import java.sql.PreparedStatement;
-import java.sql.Statement;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -92,9 +91,11 @@ public class ReservationRepository {
     public Long insert(String userEmail, Long roomId, String date, String timeSlot) {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
+            // Colonne explicite : sur PostgreSQL, RETURN_GENERATED_KEYS renvoie toute la ligne
+            // et KeyHolder.getKey() échoue ; H2 ne le montre pas, PostgreSQL si.
             PreparedStatement statement = connection.prepareStatement(
                     "INSERT INTO reservations (user_email, room_id, date, time_slot) VALUES (?, ?, CAST(? AS DATE), ?)",
-                    Statement.RETURN_GENERATED_KEYS
+                    new String[] {"id"}
             );
             statement.setString(1, userEmail);
             statement.setLong(2, roomId);

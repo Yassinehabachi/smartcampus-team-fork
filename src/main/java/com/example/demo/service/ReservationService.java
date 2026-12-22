@@ -44,6 +44,14 @@ public class ReservationService {
     @Transactional
     public ReservationResponse createReservation(String userEmail, Long roomId, String date, String timeSlot) {
         PreparedReservation prepared = prepare(roomId, date, timeSlot);
+        // Le contrôle fait dans prepare() peut être périmé : deux requêtes simultanées peuvent
+        // toutes deux le passer. On verrouille donc la salle, puis on revérifie sous verrou avant
+        // d'écrire. C'est ce qui rend la règle "pas de chevauchement" vraie sous concurrence.
+        roomRepository.lockById(prepared.roomId());
+        if (isTaken(prepared.roomId(), prepared.date(), prepared.timeSlot(), null)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Ce créneau est déjà réservé pour cette salle.");
+        }
         Long id = reservationRepository.insert(
                 userEmail, prepared.roomId(), prepared.date(), prepared.timeSlot());
         return new ReservationResponse(
