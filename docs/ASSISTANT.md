@@ -146,6 +146,16 @@ La seconde transaction attend le verrou, puis voit la réservation de la premiè
 reçoit un 409. Une proposition est en plus **à usage unique** : elle est retirée atomiquement de la
 mémoire avant l'écriture, donc deux clics simultanés donnent un succès et des 404.
 
+### Limite connue : plusieurs répliques
+
+Les propositions en attente sont stockées **en mémoire, par instance**. Avec plusieurs répliques
+(le chart Helm en déclare trois), une proposition créée sur un pod ne peut pas être confirmée
+depuis un autre : l'utilisateur reçoit « cette proposition n'existe plus » et doit reposer sa
+question. Aucune écriture en double n'est possible, la proposition étant à usage unique côté
+serveur ; pour un déploiement réellement multi-répliques il faut des sessions collantes ou un
+stockage partagé (Redis, table dédiée), ce qui n'est pas fait ici. Les démonstrations sur une
+seule instance, les exécutions locales et `docker compose` ne sont pas concernées.
+
 Vérifié par `ConcurrentBookingPostgresTest`, sur un **vrai PostgreSQL** démarré par le test
 (`embedded-postgres`, rien à installer) : 8 fils simultanés sur des créneaux tous chevauchants,
 5 tours, plus deux confirmations simultanées de propositions qui se chevauchent, plus la même
