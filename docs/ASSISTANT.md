@@ -108,6 +108,29 @@ cd frontend && npm install && npm run dev                    # http://localhost:
 
 Créer un compte via l'écran d'inscription, puis ouvrir l'onglet **Assistant**.
 
+## Limite de débit du palier gratuit (à connaître avant une démonstration)
+
+Groq limite le palier gratuit à **8 000 jetons par minute** pour ce modèle. Une question coûte
+environ 1 500 jetons par tour (prompt système + 7 définitions d'outils + résultats), et une
+réservation en demande 3 : **compter 4 000 à 5 000 jetons par réservation**.
+
+Conséquence pratique : **environ une question par minute**. Deux questions enchaînées en moins
+d'une minute renvoient HTTP 429 (« Rate limit reached ... tokens per minute »), que l'application
+traduit en **HTTP 503** avec le message « Le service LLM a refusé la requête (HTTP 429) » ; aucune
+proposition n'est créée et rien n'est écrit. Il suffit de réessayer 10 à 20 secondes plus tard.
+
+Pour une démonstration devant un jury :
+
+1. poser la question de disponibilité, lire la réponse ;
+2. attendre la fin de la minute, puis demander la réservation ;
+3. confirmer la proposition (la confirmation n'appelle pas le modèle : elle est immédiate) ;
+4. pour l'annulation, attendre encore une minute avant la question.
+
+Mesuré le 22 décembre 2026 avec `openai/gpt-oss-120b` : 1,3 à 1,4 s par réponse complète, choix
+d'outil correct sur « salles libres demain à 10h30 », « réserve-moi la salle TP DevOps demain de
+10h30 à 12h30 » (check_availability puis prepare_reservation) et « annule ma réservation de demain
+à 10h30 » (my_reservations puis prepare_cancellation). Un palier payant supprime cette limite.
+
 ## Tests
 
 ```bash
