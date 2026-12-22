@@ -2,10 +2,12 @@ package com.example.demo.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.example.demo.service.JwtService;
+import org.springframework.http.MediaType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -133,6 +135,61 @@ class ReservationControllerTest {
     @Test
     void rejectsCancelWithoutAuthentication() throws Exception {
         mockMvc.perform(delete("/api/reservations/" + reservationId))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void createsAReservationForTheAuthenticatedUser() throws Exception {
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + jwtService.generateToken(USER_EMAIL))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":" + roomId + ",\"date\":\"2030-03-12\",\"timeSlot\":\"10h00-12h00\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.roomName").value("Salle Test"))
+                .andExpect(jsonPath("$.timeSlot").value("10:00-12:00"))
+                .andExpect(jsonPath("$.date").value("2030-03-12"));
+
+        mockMvc.perform(get("/api/reservations")
+                        .header("Authorization", "Bearer " + jwtService.generateToken(USER_EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void rejectsOverlappingReservationOnTheSameRoom() throws Exception {
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + jwtService.generateToken(OTHER_EMAIL))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":" + roomId + ",\"date\":\"2030-03-12\",\"timeSlot\":\"10:00-12:00\"}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + jwtService.generateToken(USER_EMAIL))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":" + roomId + ",\"date\":\"2030-03-12\",\"timeSlot\":\"11:00-13:00\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void rejectsPastDateAndUnreadableSlot() throws Exception {
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + jwtService.generateToken(USER_EMAIL))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":" + roomId + ",\"date\":\"2020-01-01\",\"timeSlot\":\"10:00-12:00\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", "Bearer " + jwtService.generateToken(USER_EMAIL))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":" + roomId + ",\"date\":\"2030-03-12\",\"timeSlot\":\"le matin\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void rejectsReservationCreationWithoutAuthentication() throws Exception {
+        mockMvc.perform(post("/api/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roomId\":" + roomId + ",\"date\":\"2030-03-12\",\"timeSlot\":\"10:00-12:00\"}"))
                 .andExpect(status().isUnauthorized());
     }
 }

@@ -1,10 +1,14 @@
 package com.example.demo.repository;
 
 import com.example.demo.dto.ReservationResponse;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -56,6 +60,16 @@ public class ReservationRepository {
         );
     }
 
+    /** Réservations d'une salle pour une journée : base du contrôle de chevauchement. */
+    public List<ReservationResponse> findByRoomAndDate(Long roomId, String date) {
+        return jdbcTemplate.query(
+                BASE_SELECT + "WHERE r.room_id = ? AND CAST(r.date AS VARCHAR) = ? ORDER BY r.time_slot",
+                RESPONSE_MAPPER,
+                roomId,
+                date
+        );
+    }
+
     public List<ReservationResponse> findUpcomingByRoom(Long roomId) {
         return jdbcTemplate.query(
                 BASE_SELECT + "WHERE r.room_id = ? AND r.date >= CURRENT_DATE "
@@ -72,6 +86,27 @@ public class ReservationRepository {
                 reservationId
         );
         return results.stream().findFirst();
+    }
+
+    /** Crée une réservation et renvoie son identifiant généré. */
+    public Long insert(String userEmail, Long roomId, String date, String timeSlot) {
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbcTemplate.update(connection -> {
+            PreparedStatement statement = connection.prepareStatement(
+                    "INSERT INTO reservations (user_email, room_id, date, time_slot) VALUES (?, ?, CAST(? AS DATE), ?)",
+                    Statement.RETURN_GENERATED_KEYS
+            );
+            statement.setString(1, userEmail);
+            statement.setLong(2, roomId);
+            statement.setString(3, date);
+            statement.setString(4, timeSlot);
+            return statement;
+        }, keyHolder);
+        Number key = keyHolder.getKey();
+        if (key == null) {
+            throw new IllegalStateException("La réservation n'a pas pu être enregistrée.");
+        }
+        return key.longValue();
     }
 
     public void deleteById(Long reservationId) {

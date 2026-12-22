@@ -16,6 +16,18 @@ public class AssistantExceptionHandler {
         return Map.of("message", exception.getMessage());
     }
 
+    @ExceptionHandler(AssistantActionNotFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Map<String, String> actionNotFound(AssistantActionNotFoundException exception) {
+        return Map.of("message", exception.getMessage());
+    }
+
+    @ExceptionHandler(AssistantActionFailedException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, String> actionFailed(AssistantActionFailedException exception) {
+        return Map.of("message", exception.getMessage());
+    }
+
     @ExceptionHandler(AssistantException.class)
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     public Map<String, String> unavailable(AssistantException exception) {

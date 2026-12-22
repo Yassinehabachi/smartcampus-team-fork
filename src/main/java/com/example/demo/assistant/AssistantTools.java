@@ -1,9 +1,11 @@
 package com.example.demo.assistant;
 
+import com.example.demo.assistant.dto.PendingAction;
 import com.example.demo.dto.ReservationResponse;
 import com.example.demo.entity.Room;
 import com.example.demo.repository.ReservationRepository;
 import com.example.demo.repository.RoomRepository;
+import com.example.demo.service.TimeSlots;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
@@ -12,16 +14,18 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
- * Outils que le modèle peut appeler (function calling) pour lire les données réelles
- * de SmartCampus : salles, equipements, reservations, disponibilites.
+ * Outils que le modèle peut appeler (function calling) sur les données réelles de SmartCampus.
  *
- * Aucun outil n'écrit en base : l'assistant conseille, la réservation se fait dans l'application.
+ * Deux familles :
+ * - lecture : salles, équipements, réservations, disponibilités ;
+ * - action : prepare_reservation et prepare_cancellation préparent une proposition, mais
+ *   n'écrivent jamais en base. L'écriture n'a lieu qu'après confirmation de l'utilisateur
+ *   dans l'interface (voir AssistantActionService).
  */
 @Component
 public class AssistantTools {
@@ -49,25 +53,49 @@ public class AssistantTools {
                         List.of("date")),
                 function("my_reservations",
                         "Liste les réservations de l'utilisateur connecté.",
-                        Map.of(), List.of()));
+                        Map.of(), List.of()),
+                function("prepare_reservation",
+                        "Prépare une réservation pour l'utilisateur connecté. Rien n'est enregistré : "
+                                + "la proposition s'affiche dans l'interface et attend la confirmation de l'utilisateur. "
+                                + "Vérifiez d'abord la disponibilité avec check_availability.",
+                        Map.of(
+                                "room_id", Map.of("type", "integer", "description", "Identifiant de la salle (voir list_rooms)"),
+                                "date", Map.of("type", "string", "description", "Date au format AAAA-MM-JJ"),
+                                "time_slot", Map.of("type", "string",
+                                        "description", "Créneau au format HH:MM-HH:MM, par exemple 10:00-12:00")),
+                        List.of("room_id", "date", "time_slot")),
+                function("prepare_cancellation",
+                        "Prépare l'annulation d'une des réservations de l'utilisateur connecté. "
+                                + "Rien n'est supprimé : la proposition attend la confirmation de l'utilisateur. "
+                                + "Utilisez my_reservations pour retrouver la date et le créneau exacts.",
+                        Map.of(
+                                "date", Map.of("type", "string", "description", "Date de la réservation (AAAA-MM-JJ)"),
+                                "time_slot", Map.of("type", "string", "description", "Créneau de la réservation, par exemple 10:00-12:00"),
+                                "room_id", Map.of("type", "integer",
+                                        "description", "Identifiant de la salle, seulement si plusieurs réservations correspondent")),
+                        List.of("date", "time_slot")));
     }
 
     private final RoomRepository roomRepository;
     private final ReservationRepository reservationRepository;
+    private final AssistantActionService actionService;
     private final ObjectMapper objectMapper;
 
     public AssistantTools(RoomRepository roomRepository,
                           ReservationRepository reservationRepository,
+                          AssistantActionService actionService,
                           ObjectMapper objectMapper) {
         this.roomRepository = roomRepository;
         this.reservationRepository = reservationRepository;
+        this.actionService = actionService;
         this.objectMapper = objectMapper;
     }
 
     /** Execute un appel d'outil et renvoie le resultat en JSON (jamais d'exception vers le modele). */
-    public String execute(String name, String arguments, String userEmail) {
+    public String execute(String name, String arguments, AssistantContext context) {
         try {
             JsonNode args = readArguments(arguments);
+            String userEmail = context.userEmail();
             Map<String, Object> result;
             switch (name == null ? "" : name) {
                 case "list_rooms" -> result = Map.of("salles", roomsPayload());
@@ -75,10 +103,13 @@ public class AssistantTools {
                 case "check_availability" -> result = availability(
                         requireDate(args.path("date").asText(null)),
                         text(args.path("time_slot")));
-                case "day_reservations" -> result = Map.of(
-                        "date", requireDate(args.path("date").asText(null)),
-                        "reservations", reservationsPayload(requireDate(args.path("date").asText(null))));
+                case "day_reservations" -> {
+                    String date = requireDate(args.path("date").asText(null));
+                    result = Map.of("date", date, "reservations", reservationsPayload(date));
+                }
                 case "my_reservations" -> result = Map.of("reservations", myReservationsPayload(userEmail));
+                case "prepare_reservation" -> result = prepareReservation(args, context);
+                case "prepare_cancellation" -> result = prepareCancellation(args, context);
                 default -> result = Map.of("erreur", "Outil inconnu : " + name);
             }
             return objectMapper.writeValueAsString(result);
@@ -87,6 +118,47 @@ public class AssistantTools {
         } catch (Exception exception) {
             return error("Impossible de lire les données demandées.");
         }
+    }
+
+    /** Prepare une reservation : validation complete, aucune ecriture. */
+    private Map<String, Object> prepareReservation(JsonNode args, AssistantContext context) {
+        Long roomId = longValue(args.path("room_id"));
+        PendingAction action = actionService.proposeReservation(
+                context.userEmail(),
+                roomId,
+                text(args.path("date")),
+                text(args.path("time_slot")));
+        context.addProposal(action);
+        return proposalPayload(action,
+                "Aucune réservation n'est enregistrée : la proposition s'affiche dans l'interface "
+                        + "et attend la confirmation de l'utilisateur.");
+    }
+
+    /** Prepare l'annulation d'une reservation de l'utilisateur : aucune suppression. */
+    private Map<String, Object> prepareCancellation(JsonNode args, AssistantContext context) {
+        PendingAction action = actionService.proposeCancellation(
+                context.userEmail(),
+                text(args.path("date")),
+                text(args.path("time_slot")),
+                longValue(args.path("room_id")));
+        context.addProposal(action);
+        return proposalPayload(action,
+                "Aucune annulation n'est effectuée : la proposition s'affiche dans l'interface "
+                        + "et attend la confirmation de l'utilisateur.");
+    }
+
+    private Map<String, Object> proposalPayload(PendingAction action, String confirmation) {
+        Map<String, Object> proposal = new LinkedHashMap<>();
+        proposal.put("type", action.type());
+        proposal.put("salle", action.roomName());
+        proposal.put("date", action.date());
+        proposal.put("creneau", action.timeSlot());
+        proposal.put("resume", action.summary());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("proposition", proposal);
+        result.put("confirmation", confirmation);
+        return result;
     }
 
     private Map<String, Object> roomDetails(long roomId) {
@@ -110,12 +182,13 @@ public class AssistantTools {
     private Map<String, Object> availability(String date, String timeSlot) {
         List<Room> rooms = roomRepository.findAll();
         List<ReservationResponse> dayReservations = reservationRepository.findByDate(date);
-        String requestedStart = timeSlot == null ? null : slotStart(timeSlot);
+        String requestedStart = timeSlot == null ? null : TimeSlots.startLabel(timeSlot);
 
         Set<Long> occupiedRoomIds = new HashSet<>();
         List<Map<String, Object>> occupied = new ArrayList<>();
         for (ReservationResponse reservation : dayReservations) {
-            boolean matches = requestedStart == null || slotStart(reservation.getTimeSlot()).equals(requestedStart);
+            boolean matches = requestedStart == null
+                    || TimeSlots.startLabel(reservation.getTimeSlot()).equals(requestedStart);
             if (matches) {
                 occupiedRoomIds.add(reservation.getRoomId());
                 // Creneau utile seulement quand la question porte sur la journee entiere :
@@ -194,6 +267,24 @@ public class AssistantTools {
         }
     }
 
+    private static Long longValue(JsonNode node) {
+        if (node == null || node.isMissingNode() || node.isNull()) {
+            return null;
+        }
+        if (node.isNumber()) {
+            return node.asLong();
+        }
+        String value = node.asText("").trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Identifiant de salle invalide : " + value);
+        }
+    }
+
     private static String requireDate(String value) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("La date est obligatoire (format AAAA-MM-JJ).");
@@ -211,23 +302,6 @@ public class AssistantTools {
         }
         String value = node.asText("").trim();
         return value.isEmpty() ? null : value;
-    }
-
-    /** "10:00-12:00", "10h00", "10:00" -> "10:00". */
-    static String slotStart(String slot) {
-        if (slot == null) {
-            return "";
-        }
-        String cleaned = slot.trim().toLowerCase(Locale.ROOT).replace('h', ':');
-        int dash = cleaned.indexOf('-');
-        String start = dash > 0 ? cleaned.substring(0, dash) : cleaned;
-        if (start.length() == 5 && start.charAt(2) == ':') {
-            return start;
-        }
-        if (start.length() == 2 && start.chars().allMatch(Character::isDigit)) {
-            return start + ":00";
-        }
-        return start.trim();
     }
 
     private String error(String message) {

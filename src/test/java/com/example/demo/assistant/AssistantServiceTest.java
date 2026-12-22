@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.example.demo.assistant.dto.ChatAnswer;
 import com.example.demo.assistant.dto.ChatRequest;
 import com.example.demo.assistant.dto.ChatTurn;
+import com.example.demo.assistant.dto.ToolTrace;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,6 +33,9 @@ class AssistantServiceTest {
 
     @Autowired
     private AssistantTools assistantTools;
+
+    @Autowired
+    private AssistantActionService actionService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -152,7 +156,8 @@ class AssistantServiceTest {
     @Test
     void limitsRequestsPerUser() {
         when(llmClient.complete(anyList(), any())).thenReturn(new LlmResponse("Ok.", List.of()));
-        AssistantService limited = new AssistantService(llmClient, assistantTools, "Africa/Casablanca", 2, 10);
+        AssistantService limited = new AssistantService(
+                llmClient, assistantTools, actionService, "Africa/Casablanca", 2, 10);
 
         limited.chat(USER_EMAIL, new ChatRequest("Question 1", List.of()));
         limited.chat(USER_EMAIL, new ChatRequest("Question 2", List.of()));
@@ -164,18 +169,76 @@ class AssistantServiceTest {
     @Test
     void availabilityToolSeparatesFreeAndOccupiedRooms() {
         String result = assistantTools.execute("check_availability",
-                "{\"date\":\"2026-12-22\",\"time_slot\":\"10:00\"}", USER_EMAIL);
+                "{\"date\":\"2026-12-22\",\"time_slot\":\"10:00\"}", context());
         assertThat(result).contains("Salle Test").contains("salles_occupees");
 
         String freeResult = assistantTools.execute("check_availability",
-                "{\"date\":\"2026-12-23\",\"time_slot\":\"10:00\"}", USER_EMAIL);
+                "{\"date\":\"2026-12-23\",\"time_slot\":\"10:00\"}", context());
         assertThat(freeResult).contains("salles_libres");
         assertThat(freeResult).contains("\"salles_occupees\":[]");
     }
 
     @Test
+    void preparingAReservationReturnsAProposalAndWritesNothing() {
+        when(llmClient.complete(anyList(), any()))
+                .thenReturn(new LlmResponse(null, List.of(new LlmToolCall(
+                        "call-prep", "prepare_reservation",
+                        "{\"room_id\":" + roomId + ",\"date\":\"2030-03-12\",\"time_slot\":\"10:00-12:00\"}"))))
+                .thenReturn(new LlmResponse(
+                        "La salle Test peut etre reservee le 12 mars 2030 de 10:00 a 12:00 : "
+                                + "confirmez la proposition pour l'enregistrer.", List.of()));
+
+        ChatAnswer answer = assistantService.chat(USER_EMAIL, new ChatRequest("Reserve la salle Test", List.of()));
+
+        assertThat(answer.action()).isNotNull();
+        assertThat(answer.action().type()).isEqualTo("reservation_create");
+        assertThat(answer.action().roomName()).isEqualTo("Salle Test");
+        assertThat(answer.action().summary()).contains("Réserver");
+        assertThat(answer.tools()).extracting(ToolTrace::tool).contains("prepare_reservation");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reservations", Integer.class))
+                .isEqualTo(1); // seulement la reservation de fond posee dans setUp
+    }
+
+    @Test
+    void theActionIdentifierNeverReachesTheModel() {
+        when(llmClient.complete(anyList(), any()))
+                .thenReturn(new LlmResponse(null, List.of(new LlmToolCall(
+                        "call-prep", "prepare_reservation",
+                        "{\"room_id\":" + roomId + ",\"date\":\"2030-03-12\",\"time_slot\":\"10:00-12:00\"}"))))
+                .thenReturn(new LlmResponse("Proposition prete a confirmer.", List.of()));
+
+        ChatAnswer answer = assistantService.chat(USER_EMAIL, new ChatRequest("Reserve la salle Test", List.of()));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LlmMessage>> messages = ArgumentCaptor.forClass(List.class);
+        org.mockito.Mockito.verify(llmClient, org.mockito.Mockito.times(2)).complete(messages.capture(), any());
+
+        LlmMessage toolResult = messages.getAllValues().get(1).stream()
+                .filter(message -> "tool".equals(message.role()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(toolResult.content())
+                .contains("proposition")
+                .doesNotContain(answer.action().id())
+                .doesNotContain(USER_EMAIL)
+                .doesNotContain("@");
+    }
+
+    @Test
+    void prepareToolRefusesAnUnknownRoomWithoutWriting() {
+        String result = assistantTools.execute("prepare_reservation",
+                "{\"room_id\":999999,\"date\":\"2030-03-12\",\"time_slot\":\"10:00-12:00\"}", context());
+        assertThat(result).contains("erreur").contains("introuvable");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM reservations", Integer.class)).isEqualTo(1);
+    }
+
+    private AssistantContext context() {
+        return new AssistantContext(USER_EMAIL, actionService);
+    }
+
+    @Test
     void availabilityToolRejectsInvalidDate() {
-        String result = assistantTools.execute("check_availability", "{\"date\":\"demain\"}", USER_EMAIL);
+        String result = assistantTools.execute("check_availability", "{\"date\":\"demain\"}", context());
         assertThat(result).contains("erreur");
     }
 }

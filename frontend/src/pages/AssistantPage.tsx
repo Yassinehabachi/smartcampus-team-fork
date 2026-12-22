@@ -3,8 +3,11 @@ import { ApiError } from "../api/client";
 import {
   askAssistant,
   assistantStatus,
+  confirmAssistantAction,
+  discardAssistantAction,
   type AssistantStatus,
   type ChatTurn,
+  type PendingAction,
   type ToolTrace,
 } from "../api/assistant";
 import { useAuth } from "../auth/AuthContext";
@@ -18,12 +21,18 @@ interface Message {
   tools?: ToolTrace[];
   model?: string;
   latencyMs?: number;
+  /** Proposition préparée par l'assistant, en attente de confirmation. */
+  action?: PendingAction | null;
+  actionBusy?: boolean;
+  actionError?: string | null;
+  actionDone?: string | null;
 }
 
 const SUGGESTIONS = [
   "Quelles salles sont libres demain à 10h ?",
   "Quelle salle pour 30 personnes avec un projecteur ?",
   "Quelles sont mes réservations ?",
+  "Réserve-moi une salle demain de 10h à 12h",
 ];
 
 export function AssistantPage() {
@@ -77,6 +86,9 @@ export function AssistantPage() {
           tools: answer.tools,
           model: answer.model,
           latencyMs: answer.latencyMs,
+          action: answer.action,
+          actionError: null,
+          actionDone: null,
         },
       ]);
     } catch (cause) {
@@ -85,6 +97,49 @@ export function AssistantPage() {
         : "L'assistant n'a pas répondu. Réessayez dans un instant.");
     } finally {
       setPending(false);
+    }
+  }
+
+  function patchMessage(id: number, patch: Partial<Message>) {
+    setMessages((current) => current.map((message) => (
+      message.id === id ? { ...message, ...patch } : message
+    )));
+  }
+
+  async function confirmAction(message: Message) {
+    if (!token || !message.action || message.actionBusy) return;
+    patchMessage(message.id, { actionBusy: true, actionError: null });
+    try {
+      const result = await confirmAssistantAction(token, message.action.id);
+      patchMessage(message.id, {
+        actionBusy: false,
+        action: null,
+        actionDone: result.message,
+      });
+    } catch (cause) {
+      patchMessage(message.id, {
+        actionBusy: false,
+        actionError: cause instanceof ApiError
+          ? cause.message
+          : "L'action n'a pas pu être confirmée. Réessayez.",
+      });
+    }
+  }
+
+  async function cancelAction(message: Message) {
+    if (!token || !message.action || message.actionBusy) return;
+    const action = message.action;
+    patchMessage(message.id, { actionBusy: true, actionError: null });
+    try {
+      await discardAssistantAction(token, action.id);
+      patchMessage(message.id, { actionBusy: false, action: null, actionDone: "Proposition annulée." });
+    } catch (cause) {
+      patchMessage(message.id, {
+        actionBusy: false,
+        actionError: cause instanceof ApiError
+          ? cause.message
+          : "Impossible d'abandonner la proposition. Réessayez.",
+      });
     }
   }
 
@@ -108,7 +163,7 @@ export function AssistantPage() {
         <h1>Assistant SmartCampus</h1>
         <p className="muted">
           Posez une question en langage naturel : l'assistant consulte les salles, les équipements et les
-          réservations réelles de l'application.
+          réservations réelles de l'application, et peut préparer une réservation à confirmer.
         </p>
 
         {notConfigured && (
@@ -167,6 +222,42 @@ export function AssistantPage() {
                     ))}
                   </ul>
                 )}
+                {message.action && (
+                  <div className="action-card" role="group" aria-label="Proposition à confirmer">
+                    <p className="action-title">À confirmer</p>
+                    <p className="action-summary">{message.action.summary}</p>
+                    <p className="action-hint">
+                      Rien n'est enregistré avant votre confirmation. Cette proposition expire au bout
+                      de 10 minutes.
+                    </p>
+                    <div className="confirm">
+                      <button
+                        type="button"
+                        className="btn primary action-confirm"
+                        onClick={() => void confirmAction(message)}
+                        disabled={message.actionBusy}
+                      >
+                        {message.actionBusy ? "Confirmation…" : "Confirmer"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => void cancelAction(message)}
+                        disabled={message.actionBusy}
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                    {message.actionError && (
+                      <p className="alert err" role="alert">{message.actionError}</p>
+                    )}
+                  </div>
+                )}
+
+                {message.actionDone && (
+                  <p className="action-done" role="status">{message.actionDone}</p>
+                )}
+
                 {message.role === "assistant" && message.latencyMs ? (
                   <span className="msg-meta">
                     {message.model} · {(message.latencyMs / 1000).toFixed(1)} s
@@ -201,7 +292,8 @@ export function AssistantPage() {
             </button>
           </form>
           <p className="chat-note">
-            L'assistant ne crée aucune réservation : pour réserver, utilisez la page Salles puis Mes réservations.
+            L'assistant peut préparer une réservation ou une annulation, mais rien n'est enregistré
+            avant votre confirmation.
           </p>
         </section>
       </main>

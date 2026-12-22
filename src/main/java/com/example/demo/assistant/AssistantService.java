@@ -4,6 +4,7 @@ import com.example.demo.assistant.dto.AssistantStatus;
 import com.example.demo.assistant.dto.ChatAnswer;
 import com.example.demo.assistant.dto.ChatRequest;
 import com.example.demo.assistant.dto.ChatTurn;
+import com.example.demo.assistant.dto.PendingAction;
 import com.example.demo.assistant.dto.ToolTrace;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -37,6 +38,7 @@ public class AssistantService {
 
     private final LlmClient llmClient;
     private final AssistantTools assistantTools;
+    private final AssistantActionService actionService;
     private final String zoneId;
     private final int requestsPerWindow;
     private final long windowMillis;
@@ -45,11 +47,13 @@ public class AssistantService {
     public AssistantService(
             LlmClient llmClient,
             AssistantTools assistantTools,
+            AssistantActionService actionService,
             @Value("${assistant.timezone:Africa/Casablanca}") String zoneId,
             @Value("${assistant.rate-limit.requests:30}") int requestsPerWindow,
             @Value("${assistant.rate-limit.window-minutes:10}") int windowMinutes) {
         this.llmClient = llmClient;
         this.assistantTools = assistantTools;
+        this.actionService = actionService;
         this.zoneId = zoneId;
         this.requestsPerWindow = requestsPerWindow;
         this.windowMillis = windowMinutes * 60_000L;
@@ -89,6 +93,7 @@ public class AssistantService {
         }
         conversation.add(LlmMessage.user(message));
 
+        AssistantContext context = new AssistantContext(userEmail, actionService);
         List<ToolTrace> trace = new ArrayList<>();
         for (int round = 0; round < MAX_TOOL_ROUNDS; round++) {
             LlmResponse response = llmClient.complete(conversation, AssistantTools.DEFINITIONS);
@@ -99,12 +104,12 @@ public class AssistantService {
                     reply = "Je n'ai pas de reponse a cette question. Reformulez ou consultez la page Salles.";
                 }
                 return new ChatAnswer(reply, trace, llmClient.model(),
-                        System.currentTimeMillis() - startedAt);
+                        System.currentTimeMillis() - startedAt, context.pendingAction());
             }
 
             conversation.add(LlmMessage.assistant(response.content(), response.toolCalls()));
             for (LlmToolCall call : response.toolCalls()) {
-                String result = assistantTools.execute(call.name(), call.arguments(), userEmail);
+                String result = assistantTools.execute(call.name(), call.arguments(), context);
                 conversation.add(LlmMessage.tool(call.id(), result));
                 trace.add(new ToolTrace(call.name(), label(call)));
                 log.debug("Outil {} appelé par {} : {}", call.name(), userEmail, call.arguments());
@@ -116,7 +121,8 @@ public class AssistantService {
                         + "ou consultez directement la page Salles.",
                 trace,
                 llmClient.model(),
-                System.currentTimeMillis() - startedAt);
+                System.currentTimeMillis() - startedAt,
+                context.pendingAction());
     }
 
     /**
@@ -135,8 +141,15 @@ public class AssistantService {
                   Utilise les outils fournis pour obtenir les données réelles ; si un outil renvoie une erreur, dis-le.
                 - L'outil my_reservations est déjà limité aux réservations de la personne connectée :
                   ne demande jamais son adresse e-mail, son nom ou son identifiant, et ne les invente pas.
-                - L'assistant ne crée ni ne supprime aucune réservation : pour réserver, indique le chemin
-                  dans l'application (page Salles puis Mes réservations).
+                - Tu peux préparer une action, jamais l'exécuter : prepare_reservation pour réserver,
+                  prepare_cancellation pour annuler une réservation de la personne connectée.
+                  Une proposition s'affiche dans l'interface et n'est enregistrée qu'après confirmation.
+                  Ne dis donc jamais qu'une réservation est créée ou annulée : dis qu'elle est prête à confirmer.
+                - Avant prepare_reservation, vérifie la disponibilité (check_availability) et récupère
+                  l'identifiant de la salle avec list_rooms. Un créneau s'écrit HH:MM-HH:MM (ex. 10:00-12:00).
+                - Avant prepare_cancellation, utilise my_reservations pour retrouver la date et le créneau exacts.
+                - S'il manque la salle, la date ou le créneau, demande-le : ne l'invente pas et ne propose
+                  qu'une seule action à la fois.
                 - Si la question sort du cadre de SmartCampus, ramène poliment la conversation sur la réservation de salles.
                 - Présente les salles en liste à puces (une salle par ligne, avec capacité et équipements) :
                   n'utilise jamais de tableau Markdown.
@@ -151,6 +164,8 @@ public class AssistantService {
             case "check_availability" -> "Disponibilités vérifiées";
             case "day_reservations" -> "Réservations du jour consultées";
             case "my_reservations" -> "Vos réservations consultées";
+            case "prepare_reservation" -> "Proposition de réservation préparée";
+            case "prepare_cancellation" -> "Proposition d'annulation préparée";
             default -> "Outil " + call.name();
         };
     }

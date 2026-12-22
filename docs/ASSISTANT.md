@@ -1,7 +1,8 @@
 # Assistant conversationnel SmartCampus
 
 Assistant en langage naturel intégré à l'application : il répond sur les salles, les équipements,
-les disponibilités et les réservations en lisant les **données réelles** de la base.
+les disponibilités et les réservations en lisant les **données réelles** de la base, et il peut
+**préparer** une réservation ou une annulation que l'utilisateur confirme d'un clic.
 
 Ce n'est pas un chatbot à mots-clés : les réponses viennent d'un **LLM open source**
 (`openai/gpt-oss-120b`, poids ouverts, licence Apache 2.0) hébergé sur le palier gratuit de Groq,
@@ -20,19 +21,49 @@ AssistantController ──► AssistantService ──► GroqLlmClient ──►
                         AssistantTools ──► RoomRepository / ReservationRepository (PostgreSQL)
 ```
 
-1. Le service envoie au modèle un prompt système (rôle, date du jour, utilisateur connecté, règles)
-   et l'historique récent de la conversation.
-2. Le modèle choisit un ou plusieurs outils : `list_rooms`, `room_details`, `check_availability`,
-   `day_reservations`, `my_reservations`.
+1. Le service envoie au modèle un prompt système (rôle, date du jour, règles) et l'historique
+   récent de la conversation.
+2. Le modèle choisit un ou plusieurs outils, en lecture : `list_rooms`, `room_details`,
+   `check_availability`, `day_reservations`, `my_reservations` ; ou en préparation d'action :
+   `prepare_reservation`, `prepare_cancellation`.
 3. Les outils lisent la base et renvoient du JSON ; le modèle rédige la réponse finale à partir de
    ces données (boucle limitée à 4 tours).
-4. La réponse revient avec la trace des outils consultés, affichée sous forme de puces dans l'interface.
+4. La réponse revient avec la trace des outils consultés, affichée sous forme de puces dans l'interface,
+   et, le cas échéant, la proposition d'action à confirmer.
 
-Aucun outil n'écrit en base : l'assistant conseille, la réservation se fait dans l'application.
+## Écrire dans l'application : la confirmation obligatoire
+
+Le modèle ne déclenche **jamais** une écriture. Il prépare une proposition :
+
+1. `prepare_reservation` valide la salle, la date et le créneau, puis renvoie une proposition
+   (résumé lisible, identifiant opaque, expiration à 10 minutes) sans rien enregistrer.
+   `prepare_cancellation` fait de même pour une réservation **de l'utilisateur connecté**.
+2. L'interface affiche la proposition avec deux boutons : **Confirmer** et **Annuler**.
+3. `POST /api/assistant/actions/{id}/confirm` exécute l'action. À ce moment seulement, toutes les
+   règles sont revérifiées : salle existante, date non passée, créneau toujours libre, réservation
+   toujours au même propriétaire. La proposition est à usage unique et liée au compte.
+4. `DELETE /api/assistant/actions/{id}` abandonne la proposition : rien n'est écrit.
+
+Conséquences de ce choix :
+
+- une réponse du modèle ne peut pas créer deux réservations ni en créer une que l'utilisateur n'a pas vue ;
+- une proposition oubliée expire au bout de 10 minutes ;
+- un créneau pris entre la proposition et la confirmation renvoie un conflit (HTTP 409) au lieu d'écrire ;
+- l'annulation reste limitée aux réservations de l'utilisateur connecté (HTTP 404 pour les autres,
+  sans révéler leur existence).
+
+Le créneau s'écrit `HH:MM-HH:MM` (`10h-12h` et `10:00` sont acceptés, la durée par défaut étant de
+2 heures, et la proposition affichée montre toujours le créneau exact retenu).
 
 ## Garde-fous
 
 - Authentification JWT obligatoire (`/api/assistant/**`).
+- Aucune écriture sans confirmation explicite : la seule route qui écrit est
+  `POST /api/assistant/actions/{id}/confirm`, appelée par le bouton de l'interface.
+- Aucune donnée personnelle envoyée au modèle : ni adresse e-mail, ni nom, ni identifiant de
+  réservation. Les propositions sont reliées au compte côté serveur.
+- Une proposition par tour de conversation, 5 propositions en attente au maximum par utilisateur,
+  expiration au bout de 10 minutes.
 - Limite de débit : 30 questions / 10 minutes par utilisateur (HTTP 429).
 - Question vide ou > 2000 caractères refusée (HTTP 400).
 - Panne du fournisseur LLM : HTTP 503 avec message clair, l'interface affiche l'erreur.
@@ -49,6 +80,11 @@ Aucun outil n'écrit en base : l'assistant conseille, la réservation se fait da
 | `ASSISTANT_LLM_MAX_TOKENS` | `900` | Longueur maximale d'une réponse. |
 | `ASSISTANT_RATE_LIMIT_REQUESTS` | `30` | Questions par fenêtre et par utilisateur. |
 | `ASSISTANT_RATE_LIMIT_WINDOW_MINUTES` | `10` | Taille de la fenêtre. |
+
+Sans clé, l'assistant reste dans un état d'échec propre : `GET /api/assistant/status` renvoie
+`configured: false`, l'interface affiche un bandeau explicite et `POST /api/assistant/chat` répond
+HTTP 503 avec un message qui nomme la variable à définir. Le reste de l'application (salles,
+réservations, annulation) continue de fonctionner normalement.
 
 ### Obtenir une clé gratuite (2 minutes)
 
@@ -75,13 +111,20 @@ Créer un compte via l'écran d'inscription, puis ouvrir l'onglet **Assistant**.
 ## Tests
 
 ```bash
-mvn test                  # 41 tests (dont 12 sur l'assistant)
-cd frontend && npm test   # 33 tests (dont 5 sur la page Assistant)
+mvn test                  # 70 tests (dont 41 sur l'assistant et les créneaux)
+cd frontend && npm test   # 36 tests (dont 8 sur la page Assistant)
 ```
 
 Couvert : exécution des outils et ancrage sur les données réelles, transmission de l'historique,
 refus des questions vides, absence de clé, limitation de débit, erreurs HTTP 401/503/429,
 affichage de la réponse, des outils consultés et des erreurs dans l'interface.
+
+Couvert pour les actions : une proposition n'écrit rien ; la confirmation crée la réservation une
+seule fois ; une proposition ne peut pas être confirmée par un autre compte ; l'expiration est
+refusée ; un créneau pris entre-temps renvoie un conflit ; l'annulation ne voit que les réservations
+du propriétaire ; une annulation ambiguë demande la salle ; les créneaux sont normalisés et les
+chevauchements détectés ; le front affiche la proposition, la confirme, l'abandonne et montre
+l'erreur de conflit.
 
 ## Exemples de questions
 
@@ -89,3 +132,5 @@ affichage de la réponse, des outils consultés et des erreurs dans l'interface.
 - « Quelle salle pour 30 personnes avec un projecteur ? »
 - « Quelles sont mes réservations ? »
 - « Combien de places dans l'Amphi A ? »
+- « Réserve-moi une salle de 30 places demain de 10h à 12h » → proposition à confirmer
+- « Annule ma réservation de demain à 14h » → proposition à confirmer

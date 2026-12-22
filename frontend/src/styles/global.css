@@ -174,3 +174,12 @@ h2{margin:0 0 6px}
 .chat-note{margin:0;font-size:.8rem;color:var(--muted)}
 .chat code{background:var(--bg);padding:1px 5px;border-radius:5px;font-size:.85em}
 @media(max-width:680px){.chat{padding:14px}.msg{max-width:100%}.chat-log{max-height:none}}
+
+/* Proposition d'action de l'assistant : rien n'est écrit avant le clic de confirmation. */
+.action-card{margin-top:12px;border:1px solid #bfdbfe;background:#f8fafc;border-radius:12px;padding:12px 14px}
+.action-title{margin:0 0 4px;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--primary-d);font-weight:700}
+.action-summary{margin:0 0 6px;font-weight:600;line-height:1.45}
+.action-hint{margin:0 0 10px;font-size:.8rem;color:var(--muted)}
+.action-card .confirm{display:flex;gap:8px}
+.action-card .btn.primary.action-confirm{width:auto;margin:0;padding:8px 16px;font-size:.9rem}
+.action-done{margin:10px 0 0;font-size:.9rem;color:#15803d;font-weight:600}
